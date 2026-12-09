@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.ai.ImageAnalysisResult
 import com.example.ai.LensCleanAiService
 import com.example.ai.VideoAnalysisResult
+import com.example.ai.cloudAiMessage
 import com.example.data.local.LensCleanDatabase
 import com.example.data.local.ScanRecordEntity
 import com.example.data.local.TrainedProfileEntity
@@ -215,17 +216,33 @@ class LensCleanViewModel(application: Application) : AndroidViewModel(applicatio
                     return@launch
                 }
 
-                val aiInsight = aiService.trainProfileFromSamples(
-                    profileName = name,
-                    userNotes = state.draftNotes.trim(),
-                    sampleBitmaps = bitmaps,
-                    avgSelfSimilarityPercent = avgSelfSim
-                )
+                var aiError: String? = null
+                val aiInsight = try {
+                    aiService.trainProfileFromSamples(
+                        profileName = name,
+                        userNotes = state.draftNotes.trim(),
+                        sampleBitmaps = bitmaps,
+                        avgSelfSimilarityPercent = avgSelfSim
+                    )
+                } catch (e: TimeoutCancellationException) {
+                    aiError = "Bulut AI zaman aşımına uğradı."
+                    null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Cloud training failed; saving the local profile", e)
+                    aiError = e.cloudAiMessage("Bulut AI analizi tamamlanamadı.")
+                    null
+                }
 
-                val markersLine = if (aiInsight.visualMarkers.isNotEmpty()) {
-                    "\nİşaretçiler: ${aiInsight.visualMarkers.joinToString(" • ")}"
-                } else ""
-                val fullSummary = "${aiInsight.summary}$markersLine"
+                val threshold = aiInsight?.suggestedThresholdPercent ?: state.draftThresholdPercent
+                val fullSummary = if (aiInsight != null) {
+                    val markers = aiInsight.visualMarkers
+                    if (markers.isEmpty()) aiInsight.summary
+                    else "${aiInsight.summary}\nİşaretçiler: ${markers.joinToString(" • ")}"
+                } else {
+                    "Yerel görsel benzerlik profili (${signatures.size} örnek)."
+                }
 
                 val sigJson = JSONArray().apply {
                     signatures.forEach { put(it.toJson()) }
@@ -237,7 +254,7 @@ class LensCleanViewModel(application: Application) : AndroidViewModel(applicatio
                 val entity = TrainedProfileEntity(
                     name = name,
                     description = state.draftNotes.trim().ifBlank { "Özel görsel benzerlik profili (${signatures.size} örnek)" },
-                    thresholdPercent = aiInsight.suggestedThresholdPercent,
+                    thresholdPercent = threshold,
                     signaturesJson = sigJson,
                     samplePathsJson = pathJson,
                     aiProfileSummary = fullSummary,
@@ -247,19 +264,18 @@ class LensCleanViewModel(application: Application) : AndroidViewModel(applicatio
 
                 _trainerState.value = TrainerUiState(
                     status = ActionStatus.Success(
-                        "\"$name\" profili ${signatures.size} örnekle eğitildi (Önerilen eşik: %${aiInsight.suggestedThresholdPercent})."
+                        if (aiError == null) {
+                            "\"$name\" profili ${signatures.size} örnekle eğitildi (Önerilen eşik: %$threshold)."
+                        } else {
+                            "\"$name\" profili cihazda kaydedildi (Eşik: %$threshold). $aiError"
+                        }
                     )
                 )
                 _scannerState.update {
                     it.copy(
                         selectedProfileId = newId,
-                        thresholdPercent = aiInsight.suggestedThresholdPercent
+                        thresholdPercent = threshold
                     )
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Profile training timed out", e)
-                _trainerState.update {
-                    it.copy(status = ActionStatus.Error("AI eğitimi zaman aşımına uğradı. Lütfen tekrar deneyin."))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -539,7 +555,7 @@ class LensCleanViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini 4 Neon analysis failed", e)
                 updateItemState(uri) {
-                    it.copy(isAnalyzingAi = false, aiError = e.localizedMessage ?: "AI doğrulaması başarısız.")
+                    it.copy(isAnalyzingAi = false, aiError = e.cloudAiMessage("AI doğrulaması başarısız."))
                 }
             }
         }
@@ -727,7 +743,7 @@ class LensCleanViewModel(application: Application) : AndroidViewModel(applicatio
             } catch (e: Exception) {
                 Log.e(TAG, "Gemini 4 Carbon advisor failed", e)
                 _advisorState.value = AdvisorUiState.Error(
-                    e.localizedMessage ?: "Danışman yanıtı alınamadı."
+                    e.cloudAiMessage("Danışman yanıtı alınamadı.")
                 )
             }
         }
