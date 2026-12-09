@@ -261,6 +261,7 @@ class LensCleanAiService {
         sampleBitmaps: List<Bitmap>,
         avgSelfSimilarityPercent: Int
     ): TrainedProfileAiInsight {
+        requireAppCheckToken()
         val prompt = content {
             text(
                 """
@@ -310,6 +311,7 @@ class LensCleanAiService {
         profileSummary: String?,
         hashSimilarityPercent: Int
     ): ImageAnalysisResult {
+        requireAppCheckToken()
         val prompt = content {
             if (referenceBitmaps.isNotEmpty()) {
                 text(
@@ -369,6 +371,7 @@ class LensCleanAiService {
         profileName: String?,
         durationMs: Long
     ): VideoAnalysisResult {
+        requireAppCheckToken()
         val durationSec = (durationMs / 1000L).coerceAtLeast(0L)
         val prompt = content {
             text(
@@ -428,6 +431,7 @@ class LensCleanAiService {
         userQuery: String,
         activeProfileContext: String
     ): Flow<String> = flow {
+        requireAppCheckToken()
         val prompt = """
             Sen kıdemli bir Bilgisayarlı Görü (Computer Vision), Android ve Bulut Mimarı danışmanısın.
             Kullanıcı telefonunda ve bulutta (Google Drive / Google Cloud Storage / S3) yüklü benzer fotoğrafları/videoları birkaç örnek görselle eğiterek nasıl taratıp silebileceğini soruyor.
