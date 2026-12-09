@@ -1,0 +1,8 @@
+{
+  "name": "Remix LensClean",
+  "description": "Örnek görsellerle eğitilebilen, telefon ve bulut medyasında benzer fotoğraf ve videoları yapay zeka ve algısal hash (dHash) ile tespit edip temizleyen akıllı medya analiz uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
